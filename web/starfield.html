@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>星河 · 3D 星空穿梭</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #03060d; }
+  canvas { display: block; width: 100vw; height: 100vh; cursor: crosshair; }
+  .ui {
+    position: fixed; inset: 0 0 auto 0; text-align: center; pointer-events: none;
+    color: #dbe8f6; padding-top: 22px;
+    font-family: "STKaiti", "KaiTi", "Songti SC", serif;
+  }
+  .ui h1 {
+    margin: 0 0 6px; font-size: 30px; font-weight: 400;
+    letter-spacing: 0.6em; text-indent: 0.6em;
+    text-shadow: 0 0 26px rgba(150, 200, 255, .5);
+  }
+  .ui p { margin: 0; font-size: 13px; letter-spacing: .28em; opacity: .7; }
+  .hint {
+    position: fixed; left: 0; right: 0; bottom: 14px; text-align: center;
+    color: #7f95ad; font-size: 12px; letter-spacing: .08em; pointer-events: none;
+    font-family: "Microsoft YaHei", system-ui, sans-serif; opacity: .72;
+  }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div class="ui">
+  <h1>星河</h1>
+  <p>醉后不知天在水，满船清梦压星河</p>
+</div>
+<div class="hint">点击画面跃迁 · 滚轮调整速度 · 移动鼠标视差</div>
+<script>
+(() => {
+  const canvas = document.getElementById("c");
+  const ctx = canvas.getContext("2d");
+  const STAR_COUNT = 700;
+
+  let W = 0, H = 0, DPR = 1, cx = 0, cy = 0, fov = 600;
+  let stars = [];
+  let baseSpeed = 0.16;       // 归一化 z 速度（每秒）
+  let warp = 1;               // 点击后的瞬时加速
+  let targetCx = 0, targetCy = 0; // 视差中心
+  let dprCx = 0, dprCy = 0;
+  let last = 0, mouse = { x: 0, y: 0, has: false };
+
+  // 星色：冷白、淡蓝、暖金、藕粉
+  const STAR_COLORS = [
+    [235, 242, 255], [170, 205, 255], [255, 238, 205],
+    [230, 200, 220], [205, 230, 255]
+  ];
+
+  function makeStar(randomZ) {
+    return {
+      x: Math.random() * 2 - 1,
+      y: Math.random() * 2 - 1,
+      z: randomZ ? 0.15 + Math.random() * 0.85 : 1,
+      color: STAR_COLORS[Math.floor(Math.random() * STAR_COLORS.length)],
+      size: 0.5 + Math.random() * 1.4,
+      px: null, py: null
+    };
+  }
+
+  function resize() {
+    DPR = Math.min(window.devicePixelRatio || 1, 2);
+    W = window.innerWidth; H = window.innerHeight;
+    canvas.width = Math.floor(W * DPR);
+    canvas.height = Math.floor(H * DPR);
+    canvas.style.width = W + "px";
+    canvas.style.height = H + "px";
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    cx = W / 2; cy = H / 2;
+    fov = Math.min(W, H) * 0.62;
+    targetCx = cx; targetCy = cy;
+    dprCx = cx; dprCy = cy;
+  }
+
+  function frame(now) {
+    requestAnimationFrame(frame);
+    if (!last) last = now;
+    const dt = Math.min(0.05, (now - last) / 1000);
+    last = now;
+
+    // 视差中心向鼠标缓慢靠拢
+    targetCx = W / 2 - (mouse.x - W / 2) * 0.055;
+    targetCy = H / 2 - (mouse.y - H / 2) * 0.055;
+    dprCx += (targetCx - dprCx) * Math.min(1, dt * 3);
+    dprCy += (targetCy - dprCy) * Math.min(1, dt * 3);
+
+    // 拖尾
+    ctx.fillStyle = "rgba(3, 6, 13, 0.32)";
+    ctx.fillRect(0, 0, W, H);
+    ctx.globalCompositeOperation = "lighter";
+
+    warp += (1 - warp) * Math.min(1, dt * 1.6);
+    const speed = baseSpeed * warp;
+
+    for (const s of stars) {
+      s.z -= speed * dt;
+      if (s.z <= 0.02) {
+        Object.assign(s, makeStar(false));
+        s.z = 1 + Math.random() * 0.2;
+        s.px = s.py = null;
+      }
+      const k = fov / Math.max(s.z, 0.02);
+      const sx = dprCx + s.x * k;
+      const sy = dprCy + s.y * k;
+      if (s.px !== null) {
+        const fade = Math.min(1, (1 - s.z) * 1.2);
+        ctx.strokeStyle = `rgba(${s.color[0]},${s.color[1]},${s.color[2]},${(0.15 + 0.75 * fade).toFixed(3)})`;
+        ctx.lineWidth = Math.max(0.4, s.size * (1 - s.z));
+        ctx.beginPath();
+        ctx.moveTo(s.px, s.py);
+        ctx.lineTo(sx, sy);
+        ctx.stroke();
+      }
+      if (sx > -50 && sx < W + 50 && sy > -50 && sy < H + 50) {
+        const r = Math.max(0.4, s.size * (1 - s.z) * 1.7);
+        ctx.fillStyle = `rgba(${s.color[0]},${s.color[1]},${s.color[2]},${(0.25 + 0.65 * (1 - s.z)).toFixed(3)})`;
+        ctx.beginPath();
+        ctx.arc(sx, sy, r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      s.px = sx; s.py = sy;
+    }
+    ctx.globalCompositeOperation = "source-over";
+  }
+
+  // 初始化星星
+  stars = Array.from({ length: STAR_COUNT }, () => makeStar(true));
+
+  window.addEventListener("resize", resize);
+  window.addEventListener("pointermove", e => { mouse.x = e.clientX; mouse.y = e.clientY; });
+  window.addEventListener("pointerleave", () => { mouse.x = W / 2; mouse.y = H / 2; });
+  window.addEventListener("click", () => { warp = 4.5; });
+  window.addEventListener("wheel", e => {
+    e.preventDefault();
+    baseSpeed = Math.max(0.03, Math.min(1.2, baseSpeed * (e.deltaY < 0 ? 1.18 : 0.85)));
+  }, { passive: false });
+
+  resize();
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

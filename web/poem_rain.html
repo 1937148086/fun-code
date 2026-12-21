@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>诗雨 · 古风诗词雨</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #07111a; }
+  canvas { display: block; width: 100vw; height: 100vh; }
+  .ui {
+    position: fixed; inset: 0 0 auto 0; text-align: center; pointer-events: none;
+    color: #e9d9b4; font-family: "STKaiti", "KaiTi", "Kaiti SC", "Songti SC", serif;
+    padding-top: 22px;
+  }
+  .ui h1 {
+    margin: 0 0 6px; font-size: 30px; font-weight: 400;
+    letter-spacing: 0.6em; text-indent: 0.6em;
+    text-shadow: 0 0 22px rgba(233, 217, 180, .45);
+  }
+  .ui p { margin: 0; font-size: 13px; letter-spacing: 0.28em; opacity: .72; }
+  .hint {
+    position: fixed; left: 0; right: 0; bottom: 14px; text-align: center;
+    color: #86a0ad; font-size: 12px; letter-spacing: .08em; pointer-events: none;
+    font-family: "Microsoft YaHei", system-ui, sans-serif; opacity: .72;
+  }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div class="ui">
+  <h1>诗雨</h1>
+  <p>一蓑烟雨任平生</p>
+</div>
+<div class="hint">移动鼠标可引风 · 点击画面暂停／继续</div>
+<script>
+(() => {
+  const POEMS = [
+    "床前明月光，疑是地上霜。",
+    "举头望明月，低头思故乡。",
+    "海上生明月，天涯共此时。",
+    "明月松间照，清泉石上流。",
+    "行到水穷处，坐看云起时。",
+    "落霞与孤鹜齐飞，秋水共长天一色。",
+    "春风又绿江南岸，明月何时照我还。",
+    "无可奈何花落去，似曾相识燕归来。",
+    "山重水复疑无路，柳暗花明又一村。",
+    "问渠那得清如许，为有源头活水来。",
+    "衣带渐宽终不悔，为伊消得人憔悴。",
+    "竹杖芒鞋轻胜马，谁怕？一蓑烟雨任平生。",
+    "长风破浪会有时，直挂云帆济沧海。",
+    "晴空一鹤排云上，便引诗情到碧霄。",
+    "停车坐爱枫林晚，霜叶红于二月花。",
+    "小荷才露尖尖角，早有蜻蜓立上头。",
+    "疏影横斜水清浅，暗香浮动月黄昏。",
+    "孤舟蓑笠翁，独钓寒江雪。",
+    "采菊东篱下，悠然见南山。",
+    "此中有真意，欲辨已忘言。",
+    "人生若只如初见，何事秋风悲画扇。",
+    "众里寻他千百度，蓦然回首，那人却在灯火阑珊处。"
+  ];
+  // 颜色：暖金、青玉、月白、淡蓝、藕粉
+  const COLORS = [
+    [233, 217, 180], [195, 214, 198], [214, 226, 236],
+    [176, 204, 220], [230, 200, 180]
+  ];
+  const FONT = '"STKaiti","KaiTi","Kaiti SC","Songti SC","Noto Serif SC","SimSun",serif';
+  const canvas = document.getElementById("c");
+  const ctx = canvas.getContext("2d");
+
+  let W = 0, H = 0, DPR = 1;
+  let fontSize = 20, cellW = 32, cols = 0, rows = 0;
+  let drops = [];
+  let paused = false;
+  let wind = 0, windTarget = 0;
+  let last = 0, time = 0;
+
+  function makeDrop(col, initial) {
+    const line = POEMS[Math.floor(Math.random() * POEMS.length)];
+    const c = COLORS[Math.floor(Math.random() * COLORS.length)];
+    return {
+      col, line, color: c,
+      // 首次加载时让诗句随机散落在屏幕内，打开即可看到；之后从屏幕上方落下来
+      top: initial ? Math.random() * rows : -line.length,
+      speed: 1.4 + Math.random() * 2.2,           // 行/秒
+      delay: 0,
+      sway: Math.random() * Math.PI * 2,
+      alpha: 0.55 + Math.random() * 0.45
+    };
+  }
+
+  function resize() {
+    DPR = Math.min(window.devicePixelRatio || 1, 2);
+    W = window.innerWidth; H = window.innerHeight;
+    canvas.width = Math.floor(W * DPR);
+    canvas.height = Math.floor(H * DPR);
+    canvas.style.width = W + "px";
+    canvas.style.height = H + "px";
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    fontSize = Math.max(14, Math.min(22, Math.floor(W / 62)));
+    cellW = Math.round(fontSize * 1.55);
+    cols = Math.ceil(W / cellW) + 1;
+    rows = Math.ceil(H / fontSize);
+    drops = Array.from({ length: cols }, (_, i) => makeDrop(i, true));
+    // 让部分列为空，画面更有呼吸感
+    drops.forEach(d => { if (Math.random() < 0.42) d.delay = 999; });
+    ctx.fillStyle = "#07111a";
+    ctx.fillRect(0, 0, W, H);
+  }
+
+  function frame(now) {
+    requestAnimationFrame(frame);
+    if (!last) last = now;
+    const dt = Math.min(0.05, (now - last) / 1000);
+    last = now;
+    if (paused) return;
+    time += dt;
+
+    // 半透明背景产生拖尾
+    ctx.fillStyle = "rgba(7, 17, 26, 0.18)";
+    ctx.fillRect(0, 0, W, H);
+
+    wind += (windTarget - wind) * Math.min(1, dt * 2.5);
+    ctx.font = `${fontSize}px ${FONT}`;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+
+    for (const d of drops) {
+      if (d.delay > 0) { d.delay -= dt; continue; }
+
+      d.top += d.speed * dt;
+      // 整句落下后重置
+      if (d.top - d.line.length > rows) {
+        const fresh = makeDrop(d.col, false);
+        Object.assign(d, fresh);
+        if (Math.random() < 0.18) d.delay = 2 + Math.random() * 6;
+        continue;
+      }
+
+      const colX = d.col * cellW + cellW / 2;
+      const len = d.line.length;
+      for (let k = 0; k < len; k++) {
+        const r = Math.floor(d.top) + k;
+        if (r < -1 || r > rows) continue;
+        const ch = d.line[k];
+        if (ch === "，" || ch === "。" || ch === "、" || ch === "？") continue;
+        // 从上到下由暗到亮：站在最下面的字最亮（行进方向）
+        const f = 0.35 + 0.65 * (k + 1) / len;
+        const sway = Math.sin(time * 0.8 + d.sway + r * 0.18) * 2.2;
+        const windShift = wind * 42 * (r / rows);
+        const x = colX + windShift + sway;
+        const y = r * fontSize + fontSize / 2;
+        ctx.fillStyle = `rgba(${d.color[0]},${d.color[1]},${d.color[2]},${(f * d.alpha).toFixed(3)})`;
+        ctx.fillText(ch, x, y);
+      }
+    }
+  }
+
+  window.addEventListener("resize", resize);
+  window.addEventListener("pointermove", e => {
+    windTarget = (e.clientX / W - 0.5) * 2;
+  });
+  window.addEventListener("pointerleave", () => { windTarget = 0; });
+  window.addEventListener("click", () => { paused = !paused; });
+
+  resize();
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
