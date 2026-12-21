@@ -45,12 +45,13 @@ python python/fractal_tree.py
 
 ## 在线预览（GitHub Pages）
 
-如果已开启 Pages，可以直接打开：
+已开启 GitHub Pages，可以直接在线打开：
 
+- 首页：`https://1937148086.github.io/fun-code/`
 - 诗雨：`https://1937148086.github.io/fun-code/web/poem_rain.html`
 - 星河：`https://1937148086.github.io/fun-code/web/starfield.html`
 
-（未开启时可下载到本地用浏览器打开，效果相同。）
+也可以下载到本地用浏览器打开，效果相同。
 
 ## 想自己改
 
